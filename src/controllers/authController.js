@@ -4,9 +4,52 @@ import bcrypt from "bcryptjs";
 
 
 // REGISTER USER
-export const registerUser = async (req, res) => {
+export const registerUser = async (req, res, next) => {
     try {
-        const { name, email, password, role } = req.body;
+        
+      const { name, email, password, role = "jobseeker" } = req.body || {};
+
+// Required field validation
+if (
+    typeof name !== "string" || !name.trim() ||
+    typeof email !== "string" || !email.trim() ||
+    typeof password !== "string" || !password.trim()
+) {
+    return res.status(400).json({
+        message: "Name, email and password are required"
+    });
+}
+
+const allowedRoles = ["jobseeker", "employer"];
+
+if (!allowedRoles.includes(role)) {
+    return res.status(400).json({
+        message: "Invalid role"
+    });
+}
+
+        // Email validation
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+if (typeof email !== "string" || !emailRegex.test(email.trim())) {
+    return res.status(400).json({
+        message: "Invalid email address"
+    });
+}
+         
+         // Password validation
+if (typeof password !== "string" || [...password].length < 15) {
+    return res.status(400).json({
+        message: "Password must contain at least 15 characters"
+    });
+}
+
+if (Buffer.byteLength(password, "utf8") > 72) {
+    return res.status(400).json({
+        message: "Password cannot exceed 72 bytes"
+    });
+}
+
 
         // Check if user already exists
         const userExists = await User.findOne({ email });
@@ -38,18 +81,26 @@ export const registerUser = async (req, res) => {
             }
         });
 
-    } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
-    }
+    }catch (error) {
+    next(error);
+}
 };
 
 
 // LOGIN USER
-export const loginUser = async (req, res) => {
+export const loginUser = async (req, res, next) => {
     try {
-        const { email, password } = req.body;
+      const { email, password } = req.body || {};
+
+// Login input validation
+if (
+    typeof email !== "string" || !email.trim() ||
+    typeof password !== "string" || !password.trim()
+) {
+    return res.status(400).json({
+        message: "Email and password are required"
+    });
+}
 
         // Find user by email
         const user = await User.findOne({ email });
@@ -94,8 +145,6 @@ export const loginUser = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
-    }
+    next(error);
+}
 };

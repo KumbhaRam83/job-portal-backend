@@ -1,16 +1,27 @@
-
 import Application from "../models/Application.js";
 import Job from "../models/Job.js";
 
+
 // APPLY FOR A JOB
-export const applyForJob = async (req, res) => {
+export const applyForJob = async (req, res, next) => {
     try {
-        const { coverLetter } = req.body;
+
+        // Only jobseekers can apply for jobs
+        if (req.user.role !== "jobseeker") {
+            return res.status(403).json({
+                message: "Only jobseekers can apply for jobs"
+            });
+        }
+
+        const { coverLetter } = req.body || {};
         const jobId = req.params.jobId;
         const applicantId = req.user._id;
 
-        // Check whether the job exists
-        const job = await Job.findById(jobId);
+        // Find only active jobs
+        const job = await Job.findOne({
+            _id: jobId,
+            isDeleted: { $ne: true }
+        });
 
         if (!job) {
             return res.status(404).json({
@@ -37,6 +48,7 @@ export const applyForJob = async (req, res) => {
             });
         }
 
+        // Create a new application
         const application = await Application.create({
             job: jobId,
             applicant: applicantId,
@@ -47,7 +59,9 @@ export const applyForJob = async (req, res) => {
             message: "Application submitted successfully",
             application
         });
+
     } catch (error) {
+
         // Handle duplicate application errors
         if (error.code === 11000) {
             return res.status(400).json({
@@ -55,15 +69,16 @@ export const applyForJob = async (req, res) => {
             });
         }
 
-        return res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
 
+
 // VIEW MY APPLICATIONS
-export const getMyApplications = async (req, res) => {
+export const getMyApplications = async (req, res, next) => {
     try {
+
+        // Preserve application history, including deleted jobs
         const applications = await Application.find({
             applicant: req.user._id
         })
@@ -74,16 +89,25 @@ export const getMyApplications = async (req, res) => {
             count: applications.length,
             applications
         });
+
     } catch (error) {
-        return res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
 
+
 // VIEW APPLICANTS FOR A JOB
-export const getJobApplications = async (req, res) => {
+export const getJobApplications = async (req, res, next) => {
     try {
+
+        // Only employers can view applicants
+        if (req.user.role !== "employer") {
+            return res.status(403).json({
+                message: "Only employers can view applicants"
+            });
+        }
+
+        // Find the job, including soft-deleted jobs
         const job = await Job.findById(req.params.jobId);
 
         if (!job) {
@@ -92,35 +116,44 @@ export const getJobApplications = async (req, res) => {
             });
         }
 
-        // Only the employer who owns the job can view applicants
+        // Only the job owner can view applicants
         if (job.employer.toString() !== req.user._id.toString()) {
             return res.status(403).json({
                 message: "Not allowed to view these applications"
             });
         }
 
+        // Fetch applications with applicant and job details
         const applications = await Application.find({
             job: req.params.jobId
         })
             .populate("applicant", "name email")
-            .populate("job", "title company")
+            .populate("job", "title company isDeleted")
             .sort({ createdAt: -1 });
 
         return res.status(200).json({
             count: applications.length,
             applications
         });
+
     } catch (error) {
-        return res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
 
+
 // UPDATE APPLICATION STATUS
-export const updateApplicationStatus = async (req, res) => {
+export const updateApplicationStatus = async (req, res, next) => {
     try {
-        const { status } = req.body;
+
+        // Only employers can update application status
+        if (req.user.role !== "employer") {
+            return res.status(403).json({
+                message: "Not allowed to update this application"
+            });
+        }
+
+        const { status } = req.body || {};
 
         const allowedStatuses = [
             "Pending",
@@ -130,7 +163,7 @@ export const updateApplicationStatus = async (req, res) => {
             "Accepted"
         ];
 
-        // Validate status
+        // Validate application status
         if (!allowedStatuses.includes(status)) {
             return res.status(400).json({
                 message: "Invalid status",
@@ -138,7 +171,7 @@ export const updateApplicationStatus = async (req, res) => {
             });
         }
 
-        // Find application
+        // Find the application
         const application = await Application.findById(
             req.params.applicationId
         );
@@ -149,7 +182,7 @@ export const updateApplicationStatus = async (req, res) => {
             });
         }
 
-        // Find the job associated with the application
+        // Find the associated job
         const job = await Job.findById(application.job);
 
         if (!job) {
@@ -158,24 +191,31 @@ export const updateApplicationStatus = async (req, res) => {
             });
         }
 
-        // Only the employer who owns the job can update its applications
+        // Only the job owner can update applications
         if (job.employer.toString() !== req.user._id.toString()) {
             return res.status(403).json({
                 message: "Not allowed to update this application"
             });
         }
 
-        // Update status
+        // Prevent status updates for deleted jobs
+        if (job.isDeleted === true) {
+            return res.status(400).json({
+                message: "Cannot update applications for a deleted job"
+            });
+        }
+
+        // Update application status
         application.status = status;
+
         await application.save();
 
         return res.status(200).json({
             message: "Application status updated successfully",
             application
         });
+
     } catch (error) {
-        return res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };

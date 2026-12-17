@@ -1,9 +1,16 @@
-
 import Job from "../models/Job.js";
 
 // CREATE A NEW JOB
-export const createJob = async (req, res) => {
+export const createJob = async (req, res, next) => {
     try {
+
+        // Only employers can create jobs
+        if (req.user.role !== "employer") {
+            return res.status(403).json({
+                message: "Only employers can create jobs"
+            });
+        }
+
         const {
             title,
             company,
@@ -12,7 +19,7 @@ export const createJob = async (req, res) => {
             salary,
             skills,
             jobType
-        } = req.body;
+        } = req.body || {};
 
         const job = await Job.create({
             title,
@@ -29,17 +36,21 @@ export const createJob = async (req, res) => {
             message: "Job created successfully",
             job
         });
+
     } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
 
-// GET ALL JOBS
-export const getAllJobs = async (req, res) => {
+
+// GET ALL ACTIVE JOBS
+export const getAllJobs = async (req, res, next) => {
     try {
-        const jobs = await Job.find()
+
+        // Exclude deleted jobs
+        const jobs = await Job.find({
+            isDeleted: { $ne: true }
+        })
             .populate("employer", "name email")
             .sort({ createdAt: -1 });
 
@@ -47,17 +58,22 @@ export const getAllJobs = async (req, res) => {
             count: jobs.length,
             jobs
         });
+
     } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
 
+
 // GET A SINGLE JOB BY ID
-export const getJobById = async (req, res) => {
+export const getJobById = async (req, res, next) => {
     try {
-        const job = await Job.findById(req.params.id)
+
+        // Find only active jobs
+        const job = await Job.findOne({
+            _id: req.params.id,
+            isDeleted: { $ne: true }
+        })
             .populate("employer", "name email");
 
         if (!job) {
@@ -66,18 +82,25 @@ export const getJobById = async (req, res) => {
             });
         }
 
-        res.status(200).json({ job });
-    } catch (error) {
-        res.status(500).json({
-            message: error.message
+        res.status(200).json({
+            job
         });
+
+    } catch (error) {
+        next(error);
     }
 };
 
+
 // UPDATE A JOB
-export const updateJob = async (req, res) => {
+export const updateJob = async (req, res, next) => {
     try {
-        const job = await Job.findById(req.params.id);
+
+        // Find only active jobs
+        const job = await Job.findOne({
+            _id: req.params.id,
+            isDeleted: { $ne: true }
+        });
 
         if (!job) {
             return res.status(404).json({
@@ -85,13 +108,17 @@ export const updateJob = async (req, res) => {
             });
         }
 
-        // Only the job owner can update it
-        if (job.employer.toString() !== req.user._id.toString()) {
+        // Only the employer who owns the job can update it
+        if (
+            req.user.role !== "employer" ||
+            job.employer.toString() !== req.user._id.toString()
+        ) {
             return res.status(403).json({
                 message: "Not allowed to update this job"
             });
         }
 
+        // Allowed fields for updating
         const fields = [
             "title",
             "company",
@@ -102,29 +129,60 @@ export const updateJob = async (req, res) => {
             "jobType"
         ];
 
+        const updates = {};
+
         fields.forEach((field) => {
-            if (req.body[field] !== undefined) {
-                job[field] = req.body[field];
+            if (req.body?.[field] !== undefined) {
+                updates[field] = req.body[field];
             }
         });
 
-        await job.save();
+        // Prevent empty updates
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({
+                message: "No valid fields provided"
+            });
+        }
+
+        const updatedJob = await Job.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                employer: req.user._id,
+                isDeleted: { $ne: true }
+            },
+            { $set: updates },
+            {
+                returnDocument: "after",
+                runValidators: true
+            }
+        );
+
+        if (!updatedJob) {
+            return res.status(404).json({
+                message: "Job not found"
+            });
+        }
 
         res.status(200).json({
             message: "Job updated successfully",
-            job
+            job: updatedJob
         });
+
     } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
 
-// DELETE A JOB
-export const deleteJob = async (req, res) => {
+
+// SOFT DELETE A JOB
+export const deleteJob = async (req, res, next) => {
     try {
-        const job = await Job.findById(req.params.id);
+
+        // Find only active jobs
+        const job = await Job.findOne({
+            _id: req.params.id,
+            isDeleted: { $ne: true }
+        });
 
         if (!job) {
             return res.status(404).json({
@@ -132,21 +190,26 @@ export const deleteJob = async (req, res) => {
             });
         }
 
-        // Only the job owner can delete it
-        if (job.employer.toString() !== req.user._id.toString()) {
+        // Only the employer who owns the job can delete it
+        if (
+            req.user.role !== "employer" ||
+            job.employer.toString() !== req.user._id.toString()
+        ) {
             return res.status(403).json({
                 message: "Not allowed to delete this job"
             });
         }
 
-        await Job.findByIdAndDelete(req.params.id);
+        // Soft delete instead of permanent deletion
+        job.isDeleted = true;
+
+        await job.save();
 
         res.status(200).json({
             message: "Job deleted successfully"
         });
+
     } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };

@@ -21,9 +21,13 @@ const connectDB = async () => {
     console.error("Error name:", error.name);
     console.error("Error message:", error.message);
 
-    if (error.cause) {
-      console.error("Cause:", error.cause);
+    if (error.reason?.servers) {
+    for (const [address, server] of error.reason.servers) {
+        console.log("Server:", address);
+        console.log("Error:", server.error?.message);
+        console.log("Cause:", server.error?.cause?.message);
     }
+}
 
     if (error.name === "MongoServerSelectionError") {
       console.error(
