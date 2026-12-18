@@ -51,7 +51,7 @@ export const getAllJobs = async (req, res, next) => {
         const jobs = await Job.find({
             isDeleted: { $ne: true }
         })
-            .populate("employer", "name email")
+            .populate("employer", "name")
             .sort({ createdAt: -1 });
 
         res.status(200).json({
@@ -74,7 +74,7 @@ export const getJobById = async (req, res, next) => {
             _id: req.params.id,
             isDeleted: { $ne: true }
         })
-            .populate("employer", "name email");
+            .populate("employer", "name");
 
         if (!job) {
             return res.status(404).json({

@@ -1,5 +1,14 @@
 # Job Portal Backend
 
+## Live Demo
+
+- [Live Backend](https://job-portal-backend-4chx.onrender.com)
+- [View All Jobs](https://job-portal-backend-4chx.onrender.com/api/jobs)
+
+## Base URL
+
+https://job-portal-backend-4chx.onrender.com
+
 A REST API for posting jobs, applying for openings and reviewing candidates. Employers manage their own listings. Jobseekers can track each application even after the employer removes the listing.
 
 Built with Node.js, Express 5, MongoDB Atlas and Mongoose. The API uses JWT bearer tokens for authentication and bcryptjs for password hashing.
